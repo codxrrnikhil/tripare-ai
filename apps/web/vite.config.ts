@@ -1,15 +1,25 @@
 import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
-import tailwindcss from "@tailwindcss/vite";
 import { fileURLToPath } from "node:url";
+const proxyTarget = process.env.VITE_API_ORIGIN ?? "http://127.0.0.1:3001";
 export default defineConfig({
-  root: fileURLToPath(new URL(".", import.meta.url)),
-  plugins: [react(), tailwindcss()],
+  plugins: [react()],
   server: {
     host: "127.0.0.1",
     port: 5173,
     strictPort: true,
-    proxy: { "/api": { target: "http://127.0.0.1:4000", changeOrigin: true } },
+    proxy: { "/api": { target: proxyTarget, changeOrigin: true } },
   },
-  build: { outDir: "dist", emptyOutDir: true },
+  preview: {
+    host: "127.0.0.1",
+    port: 4173,
+    proxy: { "/api": { target: proxyTarget, changeOrigin: true } },
+  },
+  resolve: {
+    alias: {
+      "@staysync/contracts": fileURLToPath(
+        new URL("../../packages/contracts/src/index.ts", import.meta.url),
+      ),
+    },
+  },
 });

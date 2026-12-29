@@ -1,10 +1,12 @@
 node_modules/
 dist/
 .env
-.env.local
+.env.*
+!.env.example
 coverage/
 playwright-report/
 test-results/
+*.tsbuildinfo
 *.log
+temporal.db*
 .DS_Store
-.temporal/

@@ -1,12 +1,14 @@
-# Decisions and assumptions
+# Engineering decisions
 
-- React + Vite, Express and one lockfile: minimal services and fast local development. Tailwind and custom CSS rather than a heavy component framework.
-- All prices are fictional INR nightly room rates, tax inclusion unspecified; date/city are search context and do not model availability. Total-stay estimates are not presented as booking quotes.
-- A valid offer must have a nonempty identifier/name and finite positive price. A malformed supplier response is non-retryable; do not silently accept corrupt records. Equal prices favor A, then lexicographic hotel ID within the same supplier.
-- Successful empty + failed or timed out means incomplete inventory, not "No hotels found"; return unavailable. Both empty returns precisely "No hotels found".
-- Supplier deadline is measured by a workflow timer from scheduling, including retries and queueing; cancellation acknowledgement may add short latency. If no worker, the overall workflow execution timeout provides a failsafe.
-- Retry HTTP 429/5xx/network errors; do not retry other 4xx or invalid data. Cancellation is not a failure to retry.
-- Mock controls use a validated header, enabled in dev only; each configured attempt is based on Temporal's activity attempt, not shared counters.
-- No live hotel inventory or booking. No authentication; intended for localhost/reviewer use, not a public multi-tenant deployment. Keep the API bound to loopback or add authentication and ownership checks before hosting.
-- Workflow ID acts as the correlation ID; status query shows settled per-supplier results and actual attempts on success. Pending retry attempt counts/failed attempts are not inferred. Temporal UI history provides detailed retry/cancellation events.
-- No credentials, remote publishing or read grant without authenticated access.
+- **ADR-001** npm workspaces, separate app processes, shared compiled contracts and business logic; strict TypeScript. Backend is CommonJS to simplify Temporal worker bundling, Vite resolves the shared TypeScript source directly for browser ESM tree shaking.
+- **ADR-002** local real Temporal development server via official SDK downloader by default; optional CLI or Docker Compose. No database or production deployment required.
+- **ADR-003** integer fictional INR nightly rates; equal prices favor supplier A, then hotelId and name using deterministic lexical comparisons. No currency conversion. Same hotelId in fixtures represents an equivalent mock accommodation.
+- **ADR-004** empty vs unavailable: both suppliers explicitly empty means no hotels found; mixed failure and empty is inconclusive, so error.
+- **ADR-005** one independent cancellation scope per supplier, server retry policy, heartbeat-based fetch abort; root cancellation is separate and propagates after both activities acknowledge. No swallowed cancellations.
+- **ADR-006** POST remains synchronous per assessment; UUID permits a concurrent GET/DELETE for status and cancellation. Disconnect requests cancellation of the owned execution only.
+- **ADR-007** live workflow query + sampled pending activity attempt from describe. Polling is simpler than a durable telemetry stream and does not invent events; final timeline carried by workflow result.
+- **ADR-008** deterministic simulation values passed request-scoped through workflow into activity. The supplier mocks read the actual Temporal activity attempt; no mutable/global retry state. Demo mode gates simulation settings.
+- **ADR-009** original responsive CSS and Lucide, rather than extra component/animation frameworks. No dependency on external fonts. Local licensed travel image. UI explicitly fictional inventory.
+- **ADR-010** real local workflow tests (not time-skipped) because real HTTP delays and cancellation acknowledgement must be verified. Test runtime is intentionally seconds rather than mocked timers.
+- **ADR-011** local demo only; bind to loopback. No auth; UUID is traceability, not an access-control mechanism. Public exposure would require auth, rate-limiting, production Temporal service, and isolation.
+- **ADR-012** destination-specific fictional hotel inventory is configured only in the mock supplier layer. Normal nightly rates depend on the city, not dates. Both suppliers share hotel identity per city; explicit low/high/equal profiles stay fixed for reproducible Chaos Lab cases. Unknown cities keep the previous generic fallback.

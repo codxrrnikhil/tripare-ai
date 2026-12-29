@@ -1,24 +1,32 @@
-name: Verify
-on: [push, pull_request]
+name: StaySync quality gate
+on:
+  push:
+  pull_request:
+permissions:
+  contents: read
 jobs:
-  check:
+  verify:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: "22"
+          node-version: "24"
           cache: npm
       - run: npm ci
+      - run: npm run format:check
       - run: npm run lint
+      - run: npm run typecheck
       - run: npm run build
-      - run: npm run test
+      - run: npm run test:unit
+      - run: npm run test:integration
+      - run: npm run test:workflow
       - run: npx playwright install --with-deps chromium
       - run: npm run test:e2e
-      - uses: actions/upload-artifact@v4
-        if: always()
+      - if: always()
+        uses: actions/upload-artifact@v4
         with:
-          name: playwright-report
+          name: browser-test-report
           path: playwright-report/
           if-no-files-found: ignore

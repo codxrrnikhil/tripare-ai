@@ -1,49 +1,57 @@
 # Architecture
 
-```mermaid
-flowchart LR
-  UI[React / Vite] --> API[Express API]
-  API --> T[Temporal server]
-  T --> W[Worker / deterministic workflow]
-  W --> A[Supplier A activity]
-  W --> B[Supplier B activity]
-  A --> M[Mock supplier HTTP service]
-  B --> M
-  W --> C[Pure rate comparator]
-  C --> T
-  T --> API --> UI
-```
+## Boundaries
+
+- Web: search form, workflow query polling, cancellation, demo controls. No price calculation besides displaying stay-total and savings returned by core.
+- API: validation, simulation enablement, Temporal client connection, start/query/request cancel, error mapping, mock HTTP supplier endpoints.
+- Worker: Temporal durable workflow; activity execution and registration with independent task queue.
+- Shared contracts: Zod data validation and cross-workspace models.
+- Shared core: deterministic comparator, no IO, no random values or nondeterministic time.
 
 ```mermaid
 sequenceDiagram
-  participant U as Browser
-  participant A as Express
+  participant U as React
+  participant API as Express
   participant T as Temporal
   participant W as Worker
-  participant S as Supplier endpoints
-  U->>A: POST /api/search-hotels?async=true
-  A->>T: start(workflowId)
-  A-->>U: 202 + workflowId
-  par Supplier A
-    T->>W: activity A (retry policy)
-    W->>S: HTTP A (abortable)
-  and Supplier B
-    T->>W: activity B (retry policy)
-    W->>S: HTTP B (abortable)
+  participant A as Supplier A
+  participant B as Supplier B
+  U->>API: POST /api/search-hotels (UUID)
+  API->>T: start workflow and await result
+  T->>W: workflow task
+  par independent activities
+    W->>A: HTTP GET
+    A-->>W: valid rates or error
+  and
+    W->>B: HTTP GET
+    B-->>W: valid rates or error
   end
-  loop until terminal
-    U->>A: GET /api/search-hotels/:id
-    A->>T: describe + query
-    A-->>U: actual status
+  opt status polling
+    U->>API: GET /api/search-hotels/:id
+    API->>T: query + pending activity description
+    T-->>API: observed status
+    API-->>U: workflow progress
   end
-  opt User cancels
-    U->>A: DELETE /api/search-hotels/:id
-    A->>T: cancel
-    T->>W: cancellations via heartbeat
-    W->>S: abort requests
+  opt cancel during request
+    U->>API: DELETE /api/search-hotels/:id
+    API->>T: request workflow cancellation
+    T->>W: cancellation and heartbeat acknowledgement
+    W->>A: abort active HTTP
+    W->>B: abort active HTTP
   end
-  T-->>A: result / cancelled
-  A-->>U: result or recovery message
+  W->>T: compare available rates and complete, or cancel
+  T-->>API: result or cancellation
+  API-->>U: actual terminal outcome
 ```
 
-The required POST defaults to blocking for the outcome. Async is opt-in and durable (no process-local job store). UUIDs are generated per intentional search, with optional client-generated idempotency keys for safe network retries. Each supplier gets a child cancellation scope and five-second durable timer. Both branches start without waiting for each other; expiry explicitly cancels the relevant activity and waits for its acknowledgement. A cancellation from the parent is rethrown. Temporal retries transient errors (max 3 attempts; 200ms initial, factor 2) inside the five-second budget. Worker heartbeats make activity cancellation observable; activity abort signals reach fetch and the mock server clears timers on disconnect. Domain outcomes are explicit, not exceptions; infrastructure failures remain exceptions.
+## Temporal policies
+
+Each independent supplier activity uses a cancellable scope with 5,000 ms timeout, start-to-close 7 seconds, schedule-to-close 8 seconds, heartbeat timeout 1 second, 3 SDK attempts, initial backoff 150 ms (the service may enforce its own scheduling granularity), maximum configured backoff 300 ms, coefficient 2. Workflow execution timeout 20 seconds is a safety net. The supplier scope bounds the _total_ attempt window. WAIT_CANCELLATION_COMPLETED ensures the workflow waits for activity acknowledgement. Activity fetch uses the Temporal cancellation signal, with regular heartbeats and timer cleanup.
+
+Workflow queries expose deterministic state updated on workflow tasks; Date.now is Temporal workflow time. GET status adds sampled pending attempt metadata from actual execution description. No synthetic attempt metrics. All HTTP I/O lives in activities; workflow comparison uses plain pure logic.
+
+References:
+
+- https://docs.temporal.io/develop/typescript/workflows/cancellation
+- https://docs.temporal.io/develop/typescript/workflows/cancellation-scopes
+- https://docs.temporal.io/cli/command-reference/server

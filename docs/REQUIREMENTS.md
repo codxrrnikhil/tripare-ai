@@ -1,29 +1,32 @@
-# Assessment traceability
+# Requirements traceability
 
-Source: supplied assessment PDF (4 pages). Product additions are separate from PDF requirements.
+Source: Assessment - Fullstack Typescript(2).pdf, Hotel Rate Comparator using Temporal Workflows. The original PDF governs the assessment.
 
-| ID  | Mandatory requirement                                                                                                       | Implementation                                               | Tests                           |
-| --- | --------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------ | ------------------------------- |
-| R01 | TypeScript React inputs: city, check-in, check-out, backend call                                                            | apps/web/src/App.tsx                                         | tests/e2e.spec.ts, unit.test.ts |
-| R02 | Loading and result (name, price, supplier), clear errors                                                                    | apps/web/src/App.tsx                                         | tests/e2e.spec.ts               |
-| R03 | Node TypeScript Temporal endpoint /api/search-hotels                                                                        | apps/api/app.ts, packages/temporal/workflows.ts              | integration.test.ts             |
-| R04 | Both suppliers in parallel; independently handle errors/timeouts; choose cheapest                                           | packages/temporal/workflows.ts, compare.ts                   | workflow.test.ts, unit.test.ts  |
-| R05 | /supplierA/hotels and /supplierB/hotels mock endpoints returning hotelId/name/price, configurable delay/error/empty/timeout | apps/api/suppliers.ts                                        | integration.test.ts             |
-| R06 | Unit and real workflow tests: S01–S10                                                                                       | tests/unit.test.ts, workflow.test.ts                         | scenario matrix below           |
-| R07 | README, frontend/backend/worker scripts, limitations/assumptions                                                            | README.md, package.json, docs/DECISIONS.md                   | manual                          |
-| R08 | GitHub repo with read access to kaushal@tripare.com                                                                         | local Git repository; remote invitation requires credentials | manual                          |
+| ID  | PDF requirement                                         | Implementation                              | Verification                                    |
+| --- | ------------------------------------------------------- | ------------------------------------------- | ----------------------------------------------- |
+| F1  | React TypeScript UI with city and dates                 | apps/web/src/App.tsx, packages/contracts    | browser search, validation                      |
+| F2  | Form submits to backend                                 | apps/web/src/useSearch.ts                   | E2E real search                                 |
+| F3  | Loading, success (name, price, supplier), clear failure | apps/web/src/App.tsx                        | browser scenario presets                        |
+| B1  | Node.js TypeScript + Temporal SDK                       | apps/api, apps/worker                       | real workflow and API tests                     |
+| B2  | /api/search-hotels                                      | apps/api/src/app.ts                         | real workflow/API test suite                    |
+| B3  | Parallel supplier calls                                 | apps/worker/src/workflows.ts                | overlapping HTTP observed in scenario 01        |
+| B4  | Error and timeout handling                              | apps/worker/src/workflows.ts, activities.ts | scenarios 04,05,08                              |
+| B5  | Cheapest result                                         | packages/core/src/index.ts                  | unit tests, scenarios 01–03                     |
+| S1  | /supplierA/hotels and /supplierB/hotels                 | apps/api/src/suppliers.ts                   | supplier integration                            |
+| S2  | hotelId, name, price list                               | packages/contracts, suppliers.ts            | supplier integration, schema unit               |
+| S3  | delays, timeouts, empty, server errors                  | suppliers.ts, scoped simulation             | supplier integration                            |
+| T1  | A cheaper                                               | tests/workflow/hotel-search.test.ts case 01 | real workflow                                   |
+| T2  | B cheaper                                               | case 02                                     | real workflow                                   |
+| T3  | tie deterministic A                                     | case 03                                     | real workflow                                   |
+| T4  | A fails, B succeeds                                     | case 04                                     | real workflow                                   |
+| T5  | both fail                                               | case 05                                     | real workflow                                   |
+| T6  | one empty                                               | case 06                                     | real workflow                                   |
+| T7  | both empty, No hotels found                             | case 07                                     | real workflow                                   |
+| T8  | >5s slow activity cancelled, proceed                    | case 08                                     | HTTP abort observed, no completed slow response |
+| T9  | fails twice then succeeds                               | case 09                                     | actual HTTP attempts 1,2,3                      |
+| T10 | user cancels request                                    | case 10                                     | both HTTP aborts, Temporal CANCELLED            |
+| D1  | README setup and scripts                                | README.md, package.json                     | commands and local test report                  |
+| D2  | scenario coverage and limitations                       | docs/TESTING.md, README                     | traceability                                    |
+| D3  | GitHub repo read access to kaushal@tripare.com          | README submission                           | user performs/verifies GitHub invitation        |
 
-| Scenario                        | Expected                                            | Unit | Real Temporal workflow |
-| ------------------------------- | --------------------------------------------------- | ---- | ---------------------- |
-| S01 A cheaper                   | A                                                   | S01  | S01                    |
-| S02 B cheaper                   | B                                                   | S02  | S02                    |
-| S03 equal                       | A                                                   | S03  | S03                    |
-| S04 A fails                     | B                                                   | S04  | S04                    |
-| S05 both fail                   | clear error                                         | S05  | S05                    |
-| S06 one empty                   | available                                           | S06  | S06                    |
-| S07 both empty                  | No hotels found                                     | S07  | S07                    |
-| S08 slow >5s                    | cancel slow, use other                              | S08  | S08                    |
-| S09 A fails twice then succeeds | A, attempt 3                                        | S09  | S09                    |
-| S10 user cancels                | cancellation reaches activities, workflow cancelled | S10  | S10                    |
-
-Optional brief enhancements: typed validation, asynchronous status route, scenario lab, query-derived inspector, responsive UI, health, integration/E2E, Compose and CI. No live rates, payments, accounts, or database.
+Optional differentiators: real query visualization, sampled Temporal attempt count, Chaos Lab, responsive UI, dark mode, same-property savings, execution IDs, CI and documented assumptions. These do not substitute for any required test.

@@ -1,232 +1,254 @@
 # StaySync
 
-## Intelligent Hotel Rate Comparator
+**Find your stay. Skip the guesswork.**
 
-A full-stack TypeScript hotel-rate comparison demo with real Temporal orchestration. Search any city, compare two independent mock hotel suppliers in parallel, and get the cheapest valid offer even if one supplier fails or responds too slowly.
+StaySync is a full-stack hotel rate comparator and distributed-workflow demonstration built for the Tripare full-stack TypeScript assessment. Two independent mock suppliers return fictional hotel inventory. Temporal requests both in parallel, retries transient failures, cancels slow activities, and returns the lowest valid rate.
 
-**This is a hiring assessment demo.** All hotel records and prices are mock data, not live availability. No booking or payment is offered.
+The unique feature is **Chaos Lab**: ten interactive assessment presets that exercise the actual backend, plus a live workflow graph and execution timeline. No simulated frontend outcomes or fake test metrics.
 
-![StaySync desktop: real successful workflow and execution inspector](docs/screenshots/desktop-result.png)
+## Actual app screenshots
 
-### Key capabilities
+![StaySync search: real Temporal-backed result](docs/screenshots/search.png)
 
-- Responsive React search form with validated city and dates, loading/cancellation/error states, and measured results.
-- Two HTTP mock suppliers with deterministic fixtures and a separate developer scenario lab.
-- Durable Temporal workflow: parallel activities, bounded retries, cancellation scopes, a five-second supplier deadline, and deterministic tie-breaking.
-- Actual status via workflow queries and completion state; no fabricated progress or retry metrics.
-- Synchronous REST endpoint for the assignment and optional asynchronous start/status/cancel endpoints for the UI.
-- Unit, real Temporal workflow, API integration, and Playwright end-to-end tests.
+[Chaos Lab — retry recovery](docs/screenshots/chaos-lab.png) · [Mobile dark mode](docs/screenshots/mobile.png) · [Actual Temporal Web UI](docs/screenshots/temporal-ui.png)
 
-## Start locally
+Screenshots are from the automated Chromium browser run against a real local Temporal server.
 
-**Prerequisites:** Node.js 22.17+ (Node 24 also supported), npm, Git; Docker Desktop/Compose **or** Temporal CLI. The official SDK local-server option below can also bootstrap a real Temporal development server without Docker. Network access is required for dependencies and the first Temporal test-server/browser download.
+## Quick start (Windows + VS Code)
 
-```bash
+**Prerequisites:** Node.js 24 LTS (Node 22.13+ also allowed), npm 10 or newer, Git, VS Code, and internet access for initial downloads. Docker Desktop or the Temporal CLI is optional.
+
+Open PowerShell in the extracted `staysync` folder (the folder with `package.json`).
+
+```powershell
+node --version
+npm --version
+git --version
+code --version
+Copy-Item .env.example .env
 npm ci
+npm run build:shared
+code .
 ```
 
-### Option A: Docker Compose
+### Terminal 1 — start Temporal (choose exactly one)
 
-```bash
-npm run infra:up
-# wait for the temporal container to be healthy: docker compose ps
+The easiest path uses the real Temporal development server downloaded by the official SDK test package. It requires no Docker or separate CLI installation; it is **not** a mocked engine.
+
+```powershell
+npm run temporal:dev
+```
+
+Alternatively, if Docker Desktop is installed and running:
+
+```powershell
+docker compose up -d
+docker compose logs -f temporal
+```
+
+Or if the official Temporal CLI is installed:
+
+```powershell
+temporal server start-dev
+```
+
+All options target Temporal gRPC at `127.0.0.1:7233` and Web UI at <http://localhost:8233>. The SDK launcher and CLI are ephemeral development infrastructure. Use only one server at a time.
+
+### Terminal 2 — start the entire app
+
+```powershell
 npm run dev
 ```
 
-### Option B: no Docker
+Or split the three processes into additional integrated terminals:
 
-In terminal 1:
-
-```bash
-npm run infra:local
-```
-
-This uses the official Temporal testing SDK's local server (the native Temporal CLI development server, not a fake workflow runner). Keep that terminal running. Alternatively, install the official Temporal CLI and run `temporal server start-dev`.
-
-In terminal 2:
-
-```bash
-npm run dev
-```
-
-| Service                | URL / address         |
-| ---------------------- | --------------------- |
-| Frontend               | http://localhost:5173 |
-| API and mock suppliers | http://127.0.0.1:4000 |
-| Temporal service       | 127.0.0.1:7233        |
-| Temporal Web UI        | http://localhost:8233 |
-
-To stop, press Ctrl+C in the development terminals, then `npm run infra:down` if using Docker. The development server is ephemeral; workflow history is lost on shutdown.
-
-### Individual processes
-
-After Temporal is ready, run separately:
-
-```bash
+```powershell
 npm run dev:api
 npm run dev:worker
 npm run dev:web
 ```
 
-Vite proxies API calls to Express. The dev API sets `DEMO_MODE=true`. For a local build, run `npm run build` then `npm run start:api` and `npm run start:worker`; Express serves the built frontend at port 4000. In this mode the lab is off unless explicitly configured.
+Run these from the root (after `npm run build:shared`). Open <http://127.0.0.1:5173>. API: <http://127.0.0.1:3001/api/health>. In a new VS Code terminal, verify:
 
-Copy `.env.example` to `.env` if overriding the defaults (Windows: `Copy-Item .env.example .env` in PowerShell; macOS/Linux: `cp .env.example .env`).
+```powershell
+Invoke-RestMethod http://127.0.0.1:3001/api/health
+$body = @{
+  city = 'Goa'
+  checkIn = '2030-06-01'
+  checkOut = '2030-06-04'
+} | ConvertTo-Json
+Invoke-RestMethod -Method Post -Uri http://127.0.0.1:3001/api/search-hotels -ContentType 'application/json' -Body $body
+```
 
-| Variable           | Default               | Meaning                              |
-| ------------------ | --------------------- | ------------------------------------ |
-| TEMPORAL_ADDRESS   | 127.0.0.1:7233        | Temporal gRPC                        |
-| TEMPORAL_NAMESPACE | default               | Namespace                            |
-| PORT               | 4000                  | Express port                         |
-| API_HOST           | 127.0.0.1             | Restrict API to local interface      |
-| SUPPLIER_BASE_URL  | http://127.0.0.1:4000 | Worker HTTP target                   |
-| DEMO_MODE          | false                 | Enable controlled scenario injection |
+The default fixture should return The Grove • Goa, INR 4,290/night from Supplier A. This is fictional inventory, not real-world availability.
 
-If changing the API port, also update SUPPLIER_BASE_URL and the Vite proxy target; for the built frontend use port 4000 or the configured Express port. No secrets or paid services needed. Do not expose the local demo publicly without authentication, authorization, and production infrastructure.
+### Destination-specific mock rates
+
+Each supported city returns three unique fictional hotels, with independently configured nightly rates from both suppliers. Check-in and check-out dates do not change the nightly rate; the number of nights still affects the illustrative total.
+
+| Destination                      | Cheapest fictional hotel | Supplier | Nightly rate (INR) |
+| -------------------------------- | ------------------------ | -------- | -----------------: |
+| Mumbai                           | Harbour Finch            | B        |              6,200 |
+| Delhi                            | Marigold Courtyard       | A        |              3,900 |
+| Pune                             | Hillfinch House          | B        |              3,420 |
+| Banglore / Bangalore / Bengaluru | Orchid Nook              | B        |              4,900 |
+| Goa                              | The Grove                | A        |              4,290 |
+| Chennai                          | Coral Court              | A        |              4,550 |
+| Hyderabad                        | Deccan Lantern           | B        |              4,380 |
+| Jaipur                           | Rose Jharokha            | A        |              3,200 |
+| Udaipur                          | Lake Lantern             | A        |              2,940 |
+| Bathinda                         | Mustard Trail Inn        | B        |              1,950 |
+
+City matching is case-insensitive. The supplied Banglore spelling is an alias for Bangalore. Other cities retain the original generic fictional inventory. Chaos Lab's explicit low, high and equal price profiles remain fixed, and the retry preset selects fixed profiles to preserve its expected winner.
+
+## Reviewer demo (five minutes)
+
+1. Search Goa from Explore. Observe the winning hotel, same-property savings, and actual Temporal execution ID.
+2. Open Chaos Lab. Run **One supplier fails** and observe graceful partial fallback.
+3. Run **Retry & recover**. Supplier A actually receives three HTTP attempts, then wins.
+4. Run **Slow supplier**. The five-second workflow deadline cancels A's activity, while B's result is preserved.
+5. Run **User cancellation**, wait until both are in progress, and click **Cancel search**. The API confirms cancellation only after the workflow is cancelled.
+6. Open Temporal Web UI at <http://localhost:8233>, look up the displayed workflow ID, and inspect activity history, retries and cancellation.
+7. Run the automated tests. A matched interactive scenario is **not** a substitute for test evidence.
+
+Chaos Lab is available only when `DEMO_MODE=true`. Dark mode and mobile layouts are supported.
 
 ## Architecture
 
 ```mermaid
-flowchart LR
-  Browser[React and TypeScript] --> API[Express API]
-  API --> T[Temporal service]
-  T --> W[Temporal worker]
-  W --> A[Activity A]
-  W --> B[Activity B]
-  A --> HTTP[Mock HTTP endpoints]
-  B --> HTTP
-  W --> R[Deterministic comparator]
-  R --> T
-  T --> API
+flowchart TD
+  Web[React / Vite] -->|POST search, GET progress, DELETE cancel| API[Express API]
+  API -->|Start / query / cancel| T[Temporal Service]
+  T --> W[Temporal Worker]
+  W --> WF[Deterministic hotelSearchWorkflow]
+  WF -->|Parallel activity A| A[HTTP Supplier A]
+  WF -->|Parallel activity B| B[HTTP Supplier B]
+  A --> API
+  B --> API
+  WF --> C[Shared pure comparator]
+  C --> T
 ```
 
-See [architecture and sequence diagram](docs/ARCHITECTURE.md), [requirements traceability](docs/REQUIREMENTS.md), and [engineering decisions](docs/DECISIONS.md).
+The API starts a real workflow and awaits its result; the client-generated UUID makes cancellation possible before the main POST completes. The worker performs HTTP in cancellation-aware activities, not workflow code. Each supplier has a five-second total workflow deadline. A heartbeat delivers cancellation to the activity, which aborts its fetch; the workflow waits for acknowledgement rather than abandoning in-flight work. Retries use the actual SDK retry policy.
 
-**Why Temporal?** Workflow history persists orchestration decisions; activities handle network I/O and have explicit retry/cancellation semantics. If a worker restarts, the workflow is reconstructed by deterministic replay. The API never keeps process-local background jobs and the UI inspects actual executions by workflow ID.
+The frontend polls the Temporal workflow query and samples pending activity attempt information via the API. Final results carry the workflow's own timeline.
 
-### Failure handling
+## Testing
 
-- Both activities are scheduled before awaiting either.
-- Each supplier gets a **5-second durable timer** and cancellation scope. This budget includes retries and queueing. Deadline expiry calls scope.cancel(), not just Promise.race.
-- Start-to-close timeout: 6 seconds; schedule-to-close: 9 seconds (fallback bounds); overall workflow execution: 30 seconds.
-- Retry policy: maximum 3 attempts, initial 200 ms, factor 2, capped at 1 second. Temporal service scheduling may add latency. 429/5xx/network failures are transient, malformed payloads and other 4xx are non-retryable.
-- Activity heartbeats every 200 ms with a one-second heartbeat timeout and max heartbeat throttle 250 ms. Cancellation is delivered through heartbeats; the activity passes its SDK cancellation signal to fetch, while the mock endpoint clears its delayed response when the connection closes. WAIT_CANCELLATION_COMPLETED ensures both branches settle before workflow completion.
-- A supplier that succeeds after the deadline is excluded. Cancellation acknowledgement can add short latency after five seconds; it does not grant additional time to supply a valid offer.
-- Root workflow cancellation is rethrown and closes the execution as CANCELLED. It is never translated into success.
-- The cheapest positive price wins. Ties favor A, then the lexically lowest hotelId. One empty is not a failure; partial results warn for failed/timed-out suppliers. Both empty returns exactly "No hotels found". Empty plus failed yields unavailable.
-- Supplier durations include retries and acknowledgement; workflow duration is measured by workflow time. Attempt counts are displayed on successful responses; failures show unavailable counts rather than guesses. Inspect event history via Temporal UI for details.
+Tests launch their own isolated Temporal development server and real HTTP mock supplier endpoints. You do **not** need to run the app or Docker for these commands. Stop any frontend on port 5173 before browser tests. First runs may download the Temporal executable and browser.
 
-## API contract
-
-All dates are ISO YYYY-MM-DD, with check-out strictly after check-in. Prices are simulated **INR nightly rates**. API uses JSON; request body is capped at 16 KB.
-
-### Mandatory blocking search
-
-```bash
-curl -X POST http://127.0.0.1:4000/api/search-hotels \
-  -H "Content-Type: application/json" \
-  -d '{"city":"Goa","checkIn":"2027-01-10","checkOut":"2027-01-12"}'
-```
-
-A successful response includes a workflowId, status COMPLETED, result.kind success, result.best with hotelId/name/price/supplier, real durationMs, and reports for both suppliers. A domain error result.kind unavailable maps to HTTP 502; empty inventory is HTTP 200 with result.kind empty, message "No hotels found". Invalid input: 400. Cancelled blocking request: 409. Infra failure: 503. A disconnected blocking HTTP client requests workflow cancellation.
-
-### Asynchronous browser mode
-
-```bash
-curl -X POST 'http://127.0.0.1:4000/api/search-hotels?async=true' \
-  -H 'Content-Type: application/json' \
-  -H 'x-demo-scenario: S09' \
-  -d '{"city":"Goa","checkIn":"2027-01-10","checkOut":"2027-01-12"}'
-```
-
-Returns HTTP 202 and workflowId immediately. Copy the returned ID into:
-
-```bash
-curl http://127.0.0.1:4000/api/search-hotels/WORKFLOW_ID
-curl -X DELETE http://127.0.0.1:4000/api/search-hotels/WORKFLOW_ID
-```
-
-GET uses Temporal describe/query and returns HTTP 200 for known execution states, including domain failures. DELETE requests cancellation, returns 202 while active; continue polling until terminal. Duplicate client UUID in the optional Idempotency-Key header is rejected with 409 and existing ID. A different ID represents a new intentional search.
-
-### Mock suppliers and health
-
-```bash
-curl 'http://127.0.0.1:4000/supplierA/hotels?city=Goa&checkIn=2027-01-10&checkOut=2027-01-12'
-curl 'http://127.0.0.1:4000/supplierB/hotels?city=Goa&checkIn=2027-01-10&checkOut=2027-01-12'
-curl http://127.0.0.1:4000/api/health
-```
-
-Every supplier returns an array of hotelId, name and price records. Scenario and attempt parameters are only accepted for configured demo behaviors in demo mode; no mutable shared counters. The worker passes the official Temporal attempt number to the mock endpoint. On Windows PowerShell use `curl.exe` or Invoke-RestMethod.
-
-## Developer scenario lab
-
-In dev mode open **Developer scenario lab** and choose a scenario; the actual workflow runs using the current search inputs. S10 requires clicking Cancel search while suppliers are running. The Workflow inspector shows actual Temporal state and ID; for activity history, open the Temporal UI on port 8233.
-
-| Test | Scenario      | Expected                       |
-| ---- | ------------- | ------------------------------ |
-| S01  | A cheaper     | A                              |
-| S02  | B cheaper     | B                              |
-| S03  | Same price    | A, deterministically           |
-| S04  | A fails       | B, partial                     |
-| S05  | Both fail     | Unavailable                    |
-| S06  | A empty       | B                              |
-| S07  | Both empty    | No hotels found                |
-| S08  | A takes 8.5s  | Cancel A at 5s; use B          |
-| S09  | A fails twice | A on third attempt             |
-| S10  | User cancels  | Workflow CANCELLED; abort both |
-
-## Testing and quality
-
-```bash
+```powershell
+npm run format:check
 npm run lint
 npm run typecheck
-npm run format:check
 npm run build
 npm run test:unit
-npm run test:workflow
 npm run test:integration
-npm run test:coverage
+npm run test:workflow
 npx playwright install chromium
 npm run test:e2e
+npm run test:coverage
+npm test
 ```
 
-On Linux use `npx playwright install --with-deps chromium` if needed. To use an already installed Chromium executable set PLAYWRIGHT_CHROMIUM_EXECUTABLE. Tests spin up isolated **real** Temporal local servers and HTTP suppliers; no running Docker container is required. They use real elapsed time rather than time-skipping because the cancellation and parallelism tests exercise HTTP socket behavior. The first test run may download a Temporal binary. E2E builds and serves the actual production frontend.
+On Linux CI, install system browser dependencies using `npx playwright install --with-deps chromium`. The browser suite starts its own Temporal server and uses API port 3101. If a compatible local Chromium is already installed, set `PLAYWRIGHT_CHROMIUM_EXECUTABLE` to its path before running tests.
 
-Tests cover all ten scenarios, validation, supplier malformed data/invalid price, retry exhaustion, reverse failure, both timeout, concurrent searches, actual overlap, cancellation event history, outbound HTTP abort, API idempotency, and browser recovery/layout. Coverage command measures shared pure logic (not entire application). GitHub Actions workflow is configured; hosted execution is not claimed. See [verification](docs/VERIFICATION.md) for actual local results and caveats.
+### Assessment acceptance matrix
 
-## Repository map
+| #   | Scenario                 | Required behavior                                   |
+| --- | ------------------------ | --------------------------------------------------- |
+| 1   | Supplier A cheaper       | Select A                                            |
+| 2   | Supplier B cheaper       | Select B                                            |
+| 3   | Equal rates              | Select A deterministically                          |
+| 4   | Supplier A fails         | Select B                                            |
+| 5   | Both fail                | Error                                               |
+| 6   | One supplier empty       | Use available result                                |
+| 7   | Both empty               | No hotels found                                     |
+| 8   | Slow supplier >5s        | Cancel slow activity and return available result    |
+| 9   | Supplier A fails twice   | Third attempt succeeds inside retry budget          |
+| 10  | User cancels mid-request | Cancel both active requests and workflow gracefully |
+
+See [testing](docs/TESTING.md), [requirements](docs/REQUIREMENTS.md), [verification report](docs/VERIFICATION.md), and [architecture decisions](docs/DECISIONS.md).
+
+## API
+
+| Method | Endpoint               | Purpose                       |
+| ------ | ---------------------- | ----------------------------- |
+| GET    | /api/health            | Process liveness              |
+| GET    | /api/config            | Demo capability               |
+| POST   | /api/search-hotels     | Start and await search        |
+| GET    | /api/search-hotels/:id | Real workflow progress        |
+| DELETE | /api/search-hotels/:id | Request workflow cancellation |
+| GET    | /supplierA/hotels      | Supplier A mock inventory     |
+| GET    | /supplierB/hotels      | Supplier B mock inventory     |
+
+See [API contracts](docs/API.md).
+
+## Repository layout
 
 ```text
-apps/
-  api/              Express endpoints and mock suppliers
-  web/              React / Vite / Tailwind / Motion UI
-  worker/           Temporal worker bootstrapping
-packages/
-  shared/           schemas, fixtures, pure comparison and policy
-  temporal/         workflows and HTTP activities
-scripts/            real local Temporal bootstrap
-tests/              unit, real workflow, integration, browser
-docs/               architecture, matrix, status, decisions, screenshots, interview guide
-.github/workflows/  CI
+apps/web/          React search and Chaos Lab
+apps/api/          Express, Temporal client, mock HTTP suppliers
+apps/worker/       Real Temporal workflow and HTTP activities
+packages/contracts Shared schemas and models
+packages/core/    Deterministic comparison logic
+tests/unit/       Pure logic and validation
+tests/integration/ Supplier HTTP tests
+tests/workflow/   Real Temporal workflow and API integration
+tests/e2e/        Playwright real application browser tests
+scripts/          Local Temporal and browser test infrastructure
+docs/             Architecture, requirements, decisions, test evidence
+.github/workflows/ci.yml
 ```
 
-## Limitations and trade-offs
+## Assumptions and limitations
 
-- Demo inventory is deterministic and synthetic; currency is INR and tax assumptions are unspecified. City and dates provide context, not supply constraints.
-- Local dev server history is ephemeral; no accounts, payment, real suppliers, distributed deployment, or long-term storage.
-- No auth intentionally; setup binds API to localhost. Add authorization per workflow and rate limits before production.
-- Queries may briefly show pending status before worker picks up the job. Live failed-attempt counts are not guessed; history retains detailed activity information.
-- API health checks Temporal service availability; it does not certify a worker is polling. Overall timeout is a fallback if no worker.
-- Future improvements: authenticated user/session ownership, OpenTelemetry traces, live supplier integration with currency normalization, persistent Temporal deployment, and workflow versioning for long-running schema changes.
+- All hotel names and INR nightly prices are fictional; no booking, live provider data, taxes, rating, payment or persistent inventory.
+- Lowest rate wins across all valid hotels. Equal rates favor A, then hotel ID, then hotel name. Savings are shown only for the same hotelId across suppliers; inventory equivalence is a fixture assumption.
+- Both empty = no hotels found. An empty supplier plus an unavailable supplier is inconclusive and returns an error.
+- The five-second deadline is an orchestration timer, not a guarantee of total HTTP response time. Heartbeat cancellation acknowledgement and scheduling can add cleanup latency. Attempt 3 is allowed only within the budget.
+- Demo mode, mock endpoints, and unauthenticated workflow IDs are intended for localhost, not public production deployment. No external tenant/auth system is included.
+- Polling is sampled; rapidly completed attempts may appear only as final attempt count, not individual timeline rows. Temporal Web UI holds detailed execution history.
+- Development server state is ephemeral. Docker setup is offered as an alternative; actual verification used the official SDK's real local Temporal development server.
+- Dates are validated for calendar format and check-out after check-in. Historical dates are accepted by the mock API intentionally.
+- Frontend uses original responsive CSS and Lucide rather than Tailwind/shadcn/Motion to keep dependencies small and implementation auditable; it still uses React/TypeScript as required.
+- The GitHub workflow is provided, but its remote result and repository sharing must be verified after pushing.
+
+Hero image: [Heritance Ahungalla](https://commons.wikimedia.org/wiki/File:Heritance_Ahungalla.jpg) by Hash Milhan, licensed [CC BY 2.0](https://creativecommons.org/licenses/by/2.0/). Unmodified JPEG; CSS crop/overlay for display. It illustrates travel, not a listed mock hotel.
+
+## Troubleshooting
+
+- **Temporal connection refused:** run exactly one local Temporal server and verify port 7233; restart worker.
+- **Web UI not reachable:** confirm the selected Temporal launcher enables Web UI at 8233.
+- **Chaos Lab disabled:** copy .env.example to .env, set DEMO_MODE=true, restart API.
+- **Workspace imports fail:** run npm ci and npm run build:shared from root.
+- **Port already in use:** close other local services or adapt API_PORT, SUPPLIER_BASE_URL and VITE_API_ORIGIN together.
+- **Browser missing:** run npx playwright install chromium.
+- **First Temporal executable download fails:** allow official Temporal SDK download hosts or configure a local CLI; the SDK cannot run a test server without its real binary. Do not skip these tests.
 
 ## Submission
 
-A local Git repository with coherent commits is included in the delivered archive. No GitHub authentication was provided. For remote submission, sign into GitHub CLI and create a private repository:
+Create a GitHub repository, commit the extracted source (not node_modules, .env or dist), push, then give the specified reviewer **kaushal@tripare.com** access. Confirm the reviewer can access the repository and submit its normal GitHub repository URL.
 
-```bash
-gh auth login
-gh repo create staysync-temporal-hotel-comparator --private --source=. --remote=origin --push
+```powershell
+git init
+git add .
+git commit -m "feat: implement StaySync Temporal hotel rate comparator"
+git branch -M main
+git remote add origin https://github.com/YOUR_USERNAME/staysync.git
+git push -u origin main
 ```
 
-In repository Settings → Collaborators and teams / Manage access, invite the reviewer at kaushal@tripare.com. A private organization-owned repository supports a Read role; personal private-repository collaborators get write access, so use an organization for read-only permissions (or confirm the broader access with the reviewer). Verify invitation acceptance and permission before submitting the URL. See [GitHub's permission guide](https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/repository-access-and-collaboration/permission-levels-for-a-personal-account-repository).
+Replace the placeholder with your actual newly created GitHub repository URL. The remote invitation and CI result are not assumed completed.
 
-The assessor can reproduce every scenario without credentials merely by running the local app.
+If you received the optional Git bundle, preserve the engineering commit history by cloning it instead of extracting the ZIP:
+
+```powershell
+git clone .\StaySync-history.bundle StaySync
+cd StaySync
+git remote remove origin
+git remote add origin https://github.com/YOUR_USERNAME/staysync.git
+git push -u origin main
+```
+
+Create the empty GitHub repository before setting the remote. Configure your own Git identity for future commits.
