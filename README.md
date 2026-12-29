@@ -226,29 +226,4 @@ Hero image: [Heritance Ahungalla](https://commons.wikimedia.org/wiki/File:Herita
 - **Browser missing:** run npx playwright install chromium.
 - **First Temporal executable download fails:** allow official Temporal SDK download hosts or configure a local CLI; the SDK cannot run a test server without its real binary. Do not skip these tests.
 
-## Submission
 
-Create a GitHub repository, commit the extracted source (not node_modules, .env or dist), push, then give the specified reviewer **kaushal@tripare.com** access. Confirm the reviewer can access the repository and submit its normal GitHub repository URL.
-
-```powershell
-git init
-git add .
-git commit -m "feat: implement StaySync Temporal hotel rate comparator"
-git branch -M main
-git remote add origin https://github.com/YOUR_USERNAME/staysync.git
-git push -u origin main
-```
-
-Replace the placeholder with your actual newly created GitHub repository URL. The remote invitation and CI result are not assumed completed.
-
-If you received the optional Git bundle, preserve the engineering commit history by cloning it instead of extracting the ZIP:
-
-```powershell
-git clone .\StaySync-history.bundle StaySync
-cd StaySync
-git remote remove origin
-git remote add origin https://github.com/YOUR_USERNAME/staysync.git
-git push -u origin main
-```
-
-Create the empty GitHub repository before setting the remote. Configure your own Git identity for future commits.
